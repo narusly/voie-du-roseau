@@ -1,6 +1,6 @@
 // État du joueur : sauvegarde sur le téléphone, ceintures, flamme, combats, composition des séances.
 import { POSTURES, PAR_ID } from './postures.js';
-import { VOIES, ORDRE_VOIES, ENNEMIS, CEINTURES, MAITRISES, EPREUVES, TROPHEES } from './donnees.js';
+import { VOIES, ORDRE_VOIES, QUETES, ENNEMIS, suite, CEINTURES, MAITRISES, EPREUVES, TROPHEES } from './donnees.js';
 import { TENUES } from './figure.js';
 
 const CLE = 'voie-du-roseau';
@@ -39,7 +39,7 @@ export function normaliser(o) {
   }
   for (const e of Object.keys(ENNEMIS)) {
     const c = o.combats?.[e];
-    if (c) { const f = nb(c.f, 1, 4, 1) | 0; S.combats[e] = { f, pv: nb(c.pv, 0, 1e6, 0) }; }
+    if (c) { const f = nb(c.f, 1, ENNEMIS[e].pv.length, 1) | 0; S.combats[e] = { f, pv: nb(c.pv, 0, 1e6, 0) }; }
   }
   S.cycle = nb(o.cycle, 1, 99, 1) | 0;
   if (Array.isArray(o.victoires)) S.victoires = o.victoires.filter((v) => a(ENNEMIS, v?.e) && estJour(v.d)).map((v) => ({ e: v.e, f: nb(v.f, 1, 3, 1) | 0, d: v.d, c: nb(v.c, 1, 99, 1) }));
@@ -112,22 +112,35 @@ function nourrirFlamme(auj) {
 
 /* ---------- Combats ---------- */
 export const pvMax = (e, f) => Math.round(ENNEMIS[e].pv[f] * (1 + 0.2 * (S.cycle - 1)));
-const combat = (e) => S.combats[e] || (S.combats[e] = { f: 1, pv: pvMax(e, 1) });
-export const vaincu = (e) => combat(e).f > 3;
-export const quatreVaincus = () => ORDRE_VOIES.every((v) => vaincu(VOIES[v].ennemi));
+const derniereForme = (e) => ENNEMIS[e].pv.length - 1;
+function combat(e) {
+  const c = S.combats[e] || (S.combats[e] = { f: 1, pv: pvMax(e, 1) });
+  if (c.f <= derniereForme(e)) c.pv = Math.min(c.pv, pvMax(e, c.f)); // sauvegarde d'avant un réglage des points de vie
+  return c;
+}
+/** Le prochain combat d'une voie, [ennemi, forme], ou null quand tout le monde y est à terre. */
+const prochain = (v) => suite(v).find(([e, f]) => combat(e).f <= f) || null;
+export const voieFinie = (v) => !prochain(v);
+export const quatreVaincus = () => ORDRE_VOIES.every(voieFinie);
 
-/** L'adversaire d'une voie : le sien, sinon celui qui a le plus de points de vie, sinon le Grand Chêne. */
+/** Les cinq combats d'une voie, avec leur état : à terre, en cours ou à venir. */
+export function parcoursVoie(v) {
+  const p = prochain(v);
+  return suite(v).map(([e, f]) => {
+    const c = combat(e);
+    return { e, f, etat: c.f > f ? 'ko' : p[0] === e && p[1] === f ? 'la' : 'loin', part: c.pv / pvMax(e, f) };
+  });
+}
+
+/** L'adversaire d'une voie : le sien, sinon celui d'une autre voie (le plus en forme), sinon le Grand Chêne. */
 export function adversaire(voie) {
-  let e = VOIES[voie].ennemi;
-  if (vaincu(e)) {
-    const debout = ORDRE_VOIES.map((v) => VOIES[v].ennemi).filter((x) => !vaincu(x));
-    e = debout.length ? debout.sort((a, b) => combat(b).pv - combat(a).pv)[0] : 'chene';
-  }
-  const c = combat(e);
+  let p = prochain(voie);
+  if (!p) p = ORDRE_VOIES.map(prochain).filter(Boolean).sort((a, b) => combat(b[0]).pv - combat(a[0]).pv)[0];
+  const e = p ? p[0] : 'chene', c = combat(e);
   return { e, f: c.f, pv: c.pv, max: pvMax(e, c.f) };
 }
 
-/** Inflige des dégâts. Renvoie la liste des événements (chute d'une forme, tenue gagnée, nouveau cycle). */
+/** Inflige des dégâts. Renvoie la liste des événements (chute, relève qui arrive, tenue gagnée, nouveau cycle). */
 export function frapper(voie, degats) {
   const ev = [];
   let reste = Math.round(degats);
@@ -139,20 +152,25 @@ export function frapper(voie, degats) {
     S.victoires.push({ e, f: c.f, d: jour(), c: S.cycle });
     S.xp += 30;
     ev.push({ e, f: c.f });
-    if (c.f === 1) {
-      const t = e === 'chene' ? null : ORDRE_VOIES.map((v) => VOIES[v]).find((v) => v.ennemi === e).tenue;
+    const chezLui = Object.keys(VOIES).find((v) => VOIES[v].ennemi === (ENNEMIS[e].chef || e)); // rien pour le Grand Chêne
+    if (c.f === 1 && !ENNEMIS[e].chef) {
+      const t = chezLui && VOIES[chezLui].tenue;
       if (t && !S.tenues.includes(t)) { S.tenues.push(t); ev.at(-1).tenue = t; }
     }
     c.f++;
-    if (c.f <= 3) c.pv = pvMax(e, c.f);
+    if (c.f <= derniereForme(e)) c.pv = pvMax(e, c.f);
     else {
       c.pv = 0;
       if (e === 'chene') {
         if (!S.tenues.includes('nuit')) { S.tenues.push('nuit'); ev.at(-1).tenue = 'nuit'; }
-        S.cycle++; S.combats = {}; ev.at(-1).cycle = S.cycle;
+        // Nouveau cycle : tout le monde se relève, sauf dans les quêtes en cours, qui gardent leur avancement.
+        const encours = QUETES.filter((v) => !voieFinie(v)).flatMap((v) => suite(v).map(([x]) => x)).filter((x) => S.combats[x] && (S.combats[x].f > 1 || S.combats[x].pv < pvMax(x, 1)));
+        S.combats = Object.fromEntries(encours.map((x) => [x, S.combats[x]]));
+        S.cycle++; ev.at(-1).cycle = S.cycle;
         break;
       }
     }
+    if (chezLui) ev.at(-1).releve = prochain(chezLui);
   }
   return ev;
 }
@@ -175,18 +193,21 @@ export function composer(voie, minutes, hasard = Math.random) {
   const trier = (l) => l.map((p) => [note(p), p]).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
 
   const chauds = trier(permises.filter((p) => p.echauffement && p.voies.includes(voie))).slice(0, minutes <= 5 ? 1 : minutes <= 10 ? 2 : 3);
-  const fin = permises.find((p) => p.retour);
+  const quete = QUETES.includes(voie), grandes = (p) => ORDRE_VOIES.some((v) => p.voies.includes(v));
+  const fin = permises.find((p) => p.retour && p.voies.includes(voie));
   const tFin = fin ? (minutes <= 3 ? 20 : 40) : 0;
-  const base = Math.min(S.tenir, minutes <= 3 ? 25 : 60);
+  const base = Math.min(S.tenir, minutes <= 3 ? 25 : quete && minutes <= 5 ? 40 : 60);
   const duree = (p) => (p.echauffement ? (p.bi ? 20 : 30) : p.dyn ? 40 : p.bi ? base : Math.round(base * 1.4));
   const cout = (p) => (p.bi ? 2 * duree(p) + CHANGE : duree(p)) + PREP;
 
   let reste = total - tFin - PREP - chauds.reduce((n, p) => n + cout(p), 0);
   const siennes = trier(permises.filter((p) => !p.echauffement && !p.retour && p.voies.includes(voie)));
-  const autres = trier(permises.filter((p) => !p.echauffement && !p.retour && !p.voies.includes(voie)));
+  const autres = trier(permises.filter((p) => !p.echauffement && !p.retour && !p.voies.includes(voie) && grandes(p)));
   const choix = [];
-  const file = minutes >= 10 ? [...siennes.slice(0, 5), ...autres.slice(0, 1), ...siennes.slice(5), ...autres.slice(1)] : [...siennes, ...autres];
-  for (const p of file) if (cout(p) <= reste + 6) { choix.push(p); reste -= cout(p); }
+  const file = quete ? siennes : minutes >= 10 ? [...siennes.slice(0, 5), ...autres.slice(0, 1), ...siennes.slice(5), ...autres.slice(1)] : [...siennes, ...autres];
+  const remplir = (l) => { for (const p of l) if (cout(p) <= reste + 6) { choix.push(p); reste -= cout(p); } };
+  remplir(file);
+  if (quete && (!choix.length || reste > total * 0.4)) remplir(autres); // presque tout est mis de côté : on complète
   choix.sort((a, b) => a.ordre - b.ordre);
   chauds.sort((a, b) => a.ordre - b.ordre);
 
@@ -206,7 +227,7 @@ export function composer(voie, minutes, hasard = Math.random) {
   const souples = etapes.filter((e) => e.type === 'etirement');
   if (souples.length) {
     const delta = Math.trunc((total - somme()) / souples.length);
-    souples.forEach((e) => { e.dur = Math.max(15, Math.min(e.dur + delta, e.dur + 20)); });
+    souples.forEach((e) => { e.dur = Math.max(15, Math.min(e.dur + delta, e.dur + 20, 90)); });
   }
   if (etapes.length) etapes.at(-1).dur = Math.max(15, etapes.at(-1).dur + (total - somme()));
   return etapes;

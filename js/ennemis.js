@@ -1,20 +1,8 @@
 // Les adversaires et le vieux maître, dessinés en SVG (viewBox 0 0 200 200).
 // forme : 1 = éveil, 2 = furie (fissures, piques), 3 = forme finale (aura, couronne).
 
-const E = '#14201f';
-const P = (d, f, w = 4, x = '') => `<path d="${d}" fill="${f}" stroke="${E}" stroke-width="${w}" ${x}/>`;
-const L = (d, c, w, x = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" ${x}/>`;
-const T = (d, c, w) => L(d, E, w + 7) + L(d, c, w); // trait cerné
-
-const aura = (c1, c2) => `<g class="aura"><path d="M100 2L112 30L134 8L138 40L166 26L160 58L192 58L172 84L198 104L172 118L188 148L158 148L160 178L132 164L118 194L100 170L82 194L68 164L40 178L42 148L12 148L28 118L2 104L28 84L8 58L40 58L34 26L62 40L66 8L88 30Z" fill="${c1}"/><path d="M100 26L110 48L128 32L130 58L152 48L147 74L172 78L155 96L174 114L150 122L158 146L134 142L130 164L112 150L100 172L88 150L70 164L66 142L42 146L50 122L26 114L45 96L28 78L53 74L48 48L70 58L72 32L90 48Z" fill="${c2}"/></g>`;
-
-const yeux = (x1, x2, y, f, couleur, r = 7) => {
-  const c = f === 3 ? '#ffffff' : couleur;
-  const s = f >= 2 ? 6 : 2; // sourcils de plus en plus froncés
-  return `<circle cx="${x1}" cy="${y}" r="${r}" fill="${c}" stroke="${E}" stroke-width="3"/><circle cx="${x2}" cy="${y}" r="${r}" fill="${c}" stroke="${E}" stroke-width="3"/>`
-    + (f === 3 ? '' : `<circle cx="${x1 + 1}" cy="${y + 1}" r="2.6" fill="${E}"/><circle cx="${x2 - 1}" cy="${y + 1}" r="2.6" fill="${E}"/>`)
-    + L(`M${x1 - r - 3} ${y - r - s}L${x1 + r + 1} ${y - r + s - 3}M${x2 + r + 3} ${y - r - s}L${x2 - r - 1} ${y - r + s - 3}`, E, 5);
-};
+import { E, P, L, T, aura, yeux, dents } from './traits.js';
+import * as Quetes from './ennemis-quetes.js';
 
 /* Les Ischios d'Acier : un chevalier fait de câbles tendus à bloc. */
 function acier(f) {
@@ -103,7 +91,119 @@ function chene(f) {
     + L('M100 122V132M72 150L78 160M126 158L122 170', E, 3);
 }
 
-const DESSINS = { acier, golem, rouille, verrou, chene };
+/* ---------- Les lieutenants : deux par voie, une seule forme chacun ---------- */
+/* Crampus : un muscle en boule qui se réveille à trois heures du matin. */
+function crampe() {
+  const m = '#e8587a', o = '#a8304f', cl = '#ff9db0';
+  const corps = 'M100 36Q128 20 142 46Q170 52 164 82Q180 108 158 128Q150 158 122 156Q100 172 78 156Q50 158 42 128Q20 108 36 82Q30 52 58 46Q72 20 100 36Z';
+  return P('M20 14L50 26L38 34L58 52L28 40L38 32ZM180 14L150 26L162 34L142 52L172 40L162 32ZM94 -8L112 -4L104 6L114 18L92 8L100 0Z', '#ffd23f', 3.5)
+    + P('M66 150H92V188H56Q54 174 66 172ZM108 150H134V172Q146 174 144 188H108Z', o)
+    + T('M42 126C16 132 6 112 16 94', m, 13) + T('M158 126C184 132 194 112 184 94', m, 13)
+    + P(corps, m) + P('M142 46Q170 52 164 82Q180 108 158 128Q150 158 122 156Q110 164 98 162Q146 132 142 46Z', o, 0) + L(corps, E, 4)
+    + L('M58 60Q72 44 90 50M52 74Q56 66 62 62', cl, 6) + L('M116 48Q138 56 142 76M126 46Q150 60 150 84M58 124Q66 142 84 146M50 116Q54 126 60 130', E, 3)
+    + `<circle cx="16" cy="88" r="14" fill="${m}" stroke="${E}" stroke-width="4"/><circle cx="184" cy="88" r="14" fill="${m}" stroke="${E}" stroke-width="4"/>` + L('M8 84V92M14 82V92M178 82V92M186 82V92', E, 3)
+    + yeux(82, 118, 90, 2, '#ffffff', 11)
+    + P('M72 116Q100 108 128 116L124 136Q100 144 76 136Z', '#fff') + L('M74 126H126M86 113V138M100 111V141M114 113V138', E, 3);
+}
+
+/* Lacétor : la chaussure qu'on n'arrive plus à lacer debout. */
+function lacet() {
+  const m = '#2f8fd0', o = '#1d5f96', cl = '#7cc4f2', b = '#f7f5ee';
+  const corps = 'M30 78Q28 58 46 56H92Q104 86 132 98Q180 106 186 144V166H26Q22 118 30 78Z';
+  return T('M92 72C126 62 92 34 112 12C122 0 142 4 142 18', b, 8) + T('M118 92C150 90 138 56 164 46C182 40 194 54 188 70', b, 8)
+    + P('M134 14L150 14L146 34L138 34ZM180 66L196 68L190 88L182 86Z', '#ffd23f', 3.5)
+    + P(corps, m) + P('M132 98Q180 106 186 144V166H132Q148 130 118 90Z', o, 0) + P('M36 78Q36 64 48 62H70Q50 72 46 100H34Z', cl, 0) + L(corps, E, 4)
+    + P('M152 104Q182 112 186 144V160H142Q138 122 152 104Z', b)
+    + L('M84 70L108 60M94 86L118 74M108 98L132 86', b, 6) + L('M80 58Q94 90 126 104', E, 3, 'stroke-dasharray="2 7"')
+    + P('M18 160H190Q198 160 198 170V180Q198 190 188 190H26Q14 190 14 178Q14 160 18 160Z', b) + L('M20 176H194M44 178V188M70 178V188M96 178V188M122 178V188M148 178V188M172 178V188', E, 3)
+    + yeux(58, 94, 108, 2, '#ffffff', 11)
+    + P('M46 132Q82 122 124 134L116 156H54Z', E, 3) + P(dents([54, 68, 82, 96, 108], 131, 11), '#fff', 0);
+}
+
+/* Nuquemar : le téléphone qui te fait baisser la tête. */
+function nuque() {
+  const m = '#4b3f8f', o = '#2f2663', gl = '#7df0e4';
+  const queue = 'M58 150Q52 176 34 188Q62 190 74 178Q84 194 102 192Q96 184 102 176Q118 190 150 184Q136 172 142 150Z';
+  const pouce = (s) => `<g transform="${s < 0 ? 'translate(200 0) scale(-1 1)' : ''}">` + T('M52 104C28 108 18 92 24 72', m, 12) + P('M10 76Q8 62 18 58V40Q20 30 30 34Q36 38 33 56Q44 58 42 74Q38 86 24 86Q12 86 10 76Z', '#8f82d8') + L('M20 66H36M21 75H34', E, 2.5) + '</g>';
+  return P(queue, o) + pouce(1) + pouce(-1)
+    + P('M50 18Q50 4 64 4H136Q150 4 150 18V146Q150 160 136 160H64Q50 160 50 146Z', m) + P('M138 4Q150 6 150 18V146Q150 160 136 160H120Q144 130 138 4Z', o, 0) + L('M50 18Q50 4 64 4H136Q150 4 150 18V146Q150 160 136 160H64Q50 160 50 146Z', E, 4)
+    + P('M60 24Q60 16 68 16H132Q140 16 140 24V138Q140 148 132 148H68Q60 148 60 138Z', '#12262e') + L('M90 10H110', gl, 3)
+    + P('M66 28H98L70 70H66Z', '#2c5560', 0)
+    + yeux(84, 116, 70, 2, gl, 12)
+    + P('M74 100Q100 92 126 100Q124 134 100 134Q76 134 74 100Z', gl, 3) + P('M84 112Q100 106 116 112Q114 126 100 126Q86 126 84 112Z', '#12262e', 0) + P(dents([84, 95, 106], 99, 9, 10), '#fff', 0)
+    + `<circle cx="148" cy="10" r="17" fill="#ef4a2c" stroke="${E}" stroke-width="4"/>` + L('M148 2V11M148 17V18', '#fff', 5);
+}
+
+/* Fauteuillon : la chaise de bureau qui se prend pour un trône. */
+function fauteuil() {
+  const m = '#3f8f7a', o = '#27604f', cl = '#72c4ad', g = '#5b6670';
+  const roue = (x, y) => `<circle cx="${x}" cy="${y}" r="9" fill="${g}" stroke="${E}" stroke-width="4"/><circle cx="${x}" cy="${y}" r="2.5" fill="${E}"/>`;
+  const dossier = 'M56 24Q58 8 76 8H124Q142 8 144 24L150 104Q150 116 138 116H62Q50 116 50 104Z';
+  return T('M100 134V166M100 164L44 178M100 164L156 178M100 164L78 184M100 164L122 184', g, 9) + roue(40, 182) + roue(160, 182) + roue(78, 188) + roue(122, 188)
+    + P('M70 12L66 -12L84 0L100 -14L116 0L134 -12L130 12Z', '#ffd23f')
+    + P(dossier, m) + P('M124 8Q142 8 144 24L150 104Q150 116 138 116H112Q136 70 124 8Z', o, 0) + P('M64 28Q66 18 76 18H96Q74 26 70 62H61Z', cl, 0) + L(dossier, E, 4)
+    + T('M44 128V84Q44 76 34 76H22', g, 10) + T('M156 128V84Q156 76 166 76H178', g, 10) + P('M8 66H46Q52 66 52 74T46 82H12Q4 82 4 74T8 66ZM154 66H192Q198 66 198 74T192 82H158Q150 82 150 74T154 66Z', o)
+    + yeux(82, 118, 58, 2, '#ffffff', 11)
+    + P('M66 82H134L130 108H70Z', E, 3) + P(dents([70, 82, 94, 106, 118], 82, 10, 11), '#fff', 0) + P('M78 108l5 -9l5 9ZM98 108l5 -9l5 9ZM114 108l5 -9l5 9Z', '#fff', 0)
+    + P('M36 122Q36 112 48 112H152Q164 112 164 122V130Q164 142 150 142H50Q36 142 36 130Z', cl) + P('M150 112Q164 112 164 122V130Q164 142 150 142H96Q148 140 150 112Z', m, 0) + L('M36 122Q36 112 48 112H152Q164 112 164 122V130Q164 142 150 142H50Q36 142 36 130Z', E, 4);
+}
+
+/* Canapon : le canapé qui avale les soirées. */
+function canape() {
+  const m = '#c0583a', o = '#833420', cl = '#e58a66', g = '#54321f';
+  const dossier = 'M30 60Q30 30 58 30H142Q170 30 170 60V120H30Z';
+  return P('M28 172H46L42 190H32ZM154 172H172L168 190H158Z', g)
+    + P(dossier, m) + P('M142 30Q170 30 170 60V120H140Q160 70 142 30Z', o, 0) + P('M42 62Q42 42 60 40H92Q64 50 58 84H42Z', cl, 0) + L(dossier, E, 4) + L('M100 32V76', E, 3)
+    + yeux(74, 126, 72, 2, '#fff3c4', 13)
+    + P('M32 100H168V158H32Z', E, 3) + P('M74 158Q72 128 100 126Q130 128 128 158L132 184Q118 194 104 184Q88 194 72 184Z', '#e8587a') + L('M100 134V176', o, 3)
+    + P(dents([34, 52, 70, 88, 106, 124, 142], 101, 18, 16), '#fff', 2.5) + P('M34 158l7 -14l7 14ZM52 158l7 -14l7 14ZM134 158l7 -14l7 14ZM152 158l7 -14l7 14Z', '#fff', 2.5)
+    + P('M30 156H76L72 176H30ZM128 156H170V176H132Z', cl)
+    + P('M2 100Q2 82 20 82Q40 82 40 100V168Q40 178 30 178H12Q2 178 2 168Z', m) + P('M160 100Q160 82 180 82Q198 82 198 100V168Q198 178 188 178H170Q160 178 160 168Z', o)
+    + L('M12 100Q12 92 20 92M170 100Q170 92 180 92', cl, 5)
+    + P('M88 8L118 2L124 24L94 30Z', '#26323a') + `<circle cx="99" cy="18" r="3.5" fill="#ef4a2c"/><circle cx="111" cy="15" r="3.5" fill="#ffd23f"/>`;
+}
+
+/* Vacillon : la toupie qui ne tient debout que si tu tombes. */
+function toupie() {
+  const m = '#f0b429', o = '#bd8313', r = '#ef4a2c', b = '#f7f5ee';
+  return L('M14 178Q60 196 118 186M40 168Q90 182 150 172', E, 4, 'opacity=".55"') + L('M4 62Q-4 92 12 118M196 40Q208 72 194 100M18 40L8 30M184 122L196 132', b, 6)
+    + `<g transform="rotate(12 100 100)">`
+    + T('M100 40V2', '#8b5a3c', 11) + `<circle cx="100" cy="0" r="10" fill="${r}" stroke="${E}" stroke-width="4"/>`
+    + P('M24 84Q24 70 40 68H160Q176 70 176 84Q170 134 106 186Q100 192 94 186Q30 134 24 84Z', m) + P('M160 68Q176 70 176 84Q170 134 106 186Q100 192 96 188Q150 130 146 68Z', o, 0)
+    + P('M34 118H166Q158 134 146 148H54Q42 134 34 118Z', r, 0) + P('M146 118H166Q158 134 146 148H128Q140 134 146 118Z', '#a8280f', 0)
+    + L('M24 84Q24 70 40 68H160Q176 70 176 84Q170 134 106 186Q100 192 94 186Q30 134 24 84Z', E, 4) + L('M34 118H166M54 148H146', E, 3)
+    + P('M40 70Q40 40 100 38Q160 40 160 70Q160 82 100 82Q40 82 40 70Z', b) + L('M62 62Q78 52 100 52M112 53L122 55', '#c9ccc4', 5)
+    + yeux(78, 122, 100, 2, '#ffffff', 12) + L('M78 126Q88 138 98 128T118 128T126 134', E, 5)
+    + '</g>';
+}
+
+/* Pinçador : le crabe qui serre les cuisses. */
+function crabe() {
+  const m = '#ff7a45', o = '#c44a1c', cl = '#ffb088';
+  const pince = (s) => `<g transform="${s < 0 ? 'translate(200 0) scale(-1 1)' : ''}">`
+    + T('M46 112C22 108 14 92 22 74', m, 13) + P('M24 78Q-4 70 0 36Q4 8 34 2Q24 20 30 34Q40 24 50 26Q60 58 40 74Q32 80 24 78Z', m) + P('M50 26Q60 58 40 74Q32 80 24 78Q42 56 40 28Z', o, 0) + L('M24 78Q-4 70 0 36Q4 8 34 2Q24 20 30 34Q40 24 50 26Q60 58 40 74Q32 80 24 78Z', E, 4) + L('M10 36Q12 22 20 16', cl, 5)
+    + T('M52 138L22 142L12 166', o, 8) + T('M58 150L34 162L30 186', o, 8) + '</g>';
+  const corps = 'M36 122Q36 78 100 76Q164 78 164 122Q160 164 100 166Q40 164 36 122Z';
+  return pince(1) + pince(-1) + T('M80 82L74 52', m, 8) + T('M120 82L126 52', m, 8)
+    + P(corps, m) + P('M130 80Q164 90 164 122Q160 164 100 166Q92 166 84 165Q144 152 130 80Z', o, 0) + P('M52 112Q56 92 84 86Q66 100 62 122Q50 126 52 112Z', cl, 0) + L(corps, E, 4)
+    + yeux(74, 126, 46, 2, '#ffffff', 13)
+    + P('M66 120Q100 108 134 120Q130 148 100 150Q70 148 66 120Z', E, 3) + P(dents([72, 84, 96, 108, 119], 118, 11, 10), '#fff', 0)
+    + L('M92 90H92.1M108 92H108.1M100 98H100.1', cl, 7);
+}
+
+/* Gondar : la porte des hanches, coincée depuis toujours. */
+function porte() {
+  const m = '#8b5a3c', o = '#5c3722', cl = '#b98058', p = '#8d97a3', p2 = '#626c78', me = '#d5dee4';
+  return P('M10 190V60Q10 -8 100 -10Q190 -8 190 60V190H160V64Q160 22 100 20Q40 22 40 64V190Z', p) + P('M190 60V190H160V64Q160 22 100 20V-10Q190 -8 190 60Z', p2, 0) + L('M10 190V60Q10 -8 100 -10Q190 -8 190 60V190H160V64Q160 22 100 20Q40 22 40 64V190Z', E, 4)
+    + L('M10 100H40M10 146H40M160 100H190M160 146H190M24 28L46 42M176 28L154 42M100 -10V20', E, 3)
+    + P('M40 190V64Q40 22 100 20Q160 22 160 64V190Z', m) + P('M160 64V190H132V26Q160 36 160 64Z', o, 0) + L('M70 26V190M100 20V190M131 26V190', E, 3) + L('M50 60Q52 46 60 40', cl, 6) + L('M40 190V64Q40 22 100 20Q160 22 160 64V190Z', E, 4)
+    + P('M34 52H92L100 60L92 68H34ZM34 158H92L100 166L92 174H34Z', me) + `<circle cx="46" cy="60" r="3" fill="${E}"/><circle cx="64" cy="60" r="3" fill="${E}"/><circle cx="46" cy="166" r="3" fill="${E}"/><circle cx="64" cy="166" r="3" fill="${E}"/>`
+    + yeux(76, 124, 92, 2, '#ffd23f', 12)
+    + P('M66 122H134V148H66Z', E, 3) + L('M78 122V148M90 122V148M102 122V148M114 122V148M126 122V148', me, 5)
+    + `<circle cx="146" cy="112" r="10" fill="#ffd23f" stroke="${E}" stroke-width="4"/>` + P('M143 112H149L151 122H141Z', E, 0);
+}
+
+const DESSINS = { acier, golem, rouille, verrou, chene, crampe, lacet, nuque, fauteuil, canape, toupie, crabe, porte, ...Quetes };
 
 export function ennemiSvg(id, forme = 1, cls = '') {
   return `<svg viewBox="-6 -14 212 214" class="ennemi ${cls}" aria-hidden="true"><g stroke-linejoin="round" stroke-linecap="round">${DESSINS[id](forme)}</g></svg>`;

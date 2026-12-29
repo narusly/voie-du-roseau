@@ -1,7 +1,10 @@
 // Les techniques : un nom de combat, la vraie posture, les consignes, et le dessin (voir figure.js).
 // voies : r = Roseau (toucher ses pieds), b = Vent (dos, nuque, épaules), t = Tortue (bien vieillir), g = Grue (grand écart)
+//         m, d, p, s = quêtes secondaires, voir quetes.js
 // rang : ceinture nécessaire (0 = blanche). ordre : 0 debout, 1 à genoux, 2 au sol, 3 couché.
 // bi : se fait des deux côtés. dyn : mouvement (durée d'un aller-retour en secondes) au lieu d'une posture tenue.
+
+import { QUETES_POSTURES } from './quetes.js';
 
 const tapis = true;
 
@@ -44,7 +47,7 @@ export const POSTURES = [
     b: { t: [22, -48], h: -80, bp: [-92, -88], bl: [-86, -84], jp: [-78, -104, 0], jl: [-78, -104, 0] },
   },
   {
-    id: 'chat', tech: 'Dos du Chat-Dragon', nom: 'Chat-vache', echauffement: true, voies: 'bt', rang: 0, ordre: 1, dyn: 5,
+    id: 'chat', tech: 'Dos du Chat-Dragon', nom: 'Chat-vache', echauffement: true, voies: 'bts', rang: 0, ordre: 1, dyn: 5,
     geste: ['À quatre pattes, mains sous les épaules.', 'Inspire : creuse doucement le dos et regarde devant.', 'Souffle : arrondis le dos et rentre le menton.'],
     sens: 'La colonne gagne en mobilité, de la nuque au bassin.', evite: 'Aller vite ou forcer le creux.', facile: 'Fais-le avec les mains sur un canapé.',
     voix: 'Inspire en creusant le dos. Souffle en l\'arrondissant.',
@@ -73,7 +76,7 @@ export const POSTURES = [
     z: [['cuisseP', -7], ['tibiaP', -6, 7]],
   },
   {
-    id: 'mur', tech: 'Pousser la Montagne', nom: 'Étirement du mollet au mur', voies: 'rt', rang: 0, ordre: 0, bi: true,
+    id: 'mur', tech: 'Pousser la Montagne', nom: 'Étirement du mollet au mur', voies: 'rtp', rang: 0, ordre: 0, bi: true,
     geste: ['Mains au mur, un pied loin derrière.', 'Garde la jambe arrière tendue, talon collé au sol.', 'Plie le genou avant et avance le bassin.'],
     sens: 'Dans le mollet de la jambe arrière.', evite: 'Tourner le pied arrière vers l\'extérieur.', facile: 'Rapproche le pied arrière du mur.',
     voix: 'Mains au mur. Jambe arrière tendue, le talon reste au sol.',
@@ -120,7 +123,7 @@ export const POSTURES = [
     z: [['haut', -9, 9]],
   },
   {
-    id: 'poignet', tech: 'Paume du Dragon', nom: 'Étirement des avant-bras', voies: 'b', rang: 0, ordre: 0, bi: true,
+    id: 'poignet', tech: 'Paume du Dragon', nom: 'Étirement des avant-bras', voies: 'bm', rang: 0, ordre: 0, bi: true,
     geste: ['Tends un bras devant toi, paume vers l\'avant.', 'Avec l\'autre main, ramène doucement les doigts vers toi.', 'Garde le coude tendu et l\'épaule basse.'],
     sens: 'Sous l\'avant-bras, du poignet au coude.', evite: 'Forcer sur les doigts.', facile: 'Garde le coude un peu plié.',
     voix: 'Bras tendu devant, ramène doucement les doigts vers toi.',
@@ -129,7 +132,7 @@ export const POSTURES = [
     z: [['avantP', -5, 8]],
   },
   {
-    id: 'flanc', tech: 'Croissant de Lune', nom: 'Étirement latéral debout', voies: 'bt', rang: 0, ordre: 0, bi: true,
+    id: 'flanc', tech: 'Croissant de Lune', nom: 'Étirement latéral debout', voies: 'bts', rang: 0, ordre: 0, bi: true,
     geste: ['Une main sur la hanche, l\'autre bras en l\'air.', 'Grandis-toi, puis penche-toi du côté de la main posée.', 'Reste dans un seul plan, comme entre deux vitres.'],
     sens: 'Tout le long du flanc, de la hanche à l\'aisselle.', evite: 'Te pencher vers l\'avant.', facile: 'Garde les deux mains sur les hanches.',
     voix: 'Grandis-toi, puis penche-toi sur le côté, sans partir en avant.',
@@ -167,7 +170,7 @@ export const POSTURES = [
     z: [['cuisseL', -7, 9]],
   },
   {
-    id: 'squat', tech: 'Trône de la Grenouille', nom: 'Squat profond tenu', voies: 'tg', rang: 0, ordre: 0,
+    id: 'squat', tech: 'Trône de la Grenouille', nom: 'Squat profond tenu', voies: 'tgp', rang: 0, ordre: 0,
     geste: ['Pieds un peu plus larges que les hanches, pointes ouvertes.', 'Descends les fesses entre les talons.', 'Écarte les genoux avec les coudes, dos long.'],
     sens: 'Dans les hanches, les chevilles et l\'intérieur des cuisses.', evite: 'Rester sur un genou douloureux : remonte.', facile: 'Tiens une poignée de porte, ou cale un livre sous les talons.',
     voix: 'Descends les fesses entre les talons, dos long. Tiens un appui si besoin.',
@@ -188,7 +191,7 @@ export const POSTURES = [
     z: [['cuisseP', 7, 10]],
   },
   {
-    id: 'enfant', tech: 'Pierre qui Dort', nom: 'Posture de l\'enfant', voies: 'bt', rang: 0, ordre: 1,
+    id: 'enfant', tech: 'Pierre qui Dort', nom: 'Posture de l\'enfant', voies: 'btd', rang: 0, ordre: 1,
     geste: ['À genoux, assieds-toi sur les talons.', 'Penche-toi en avant, front vers le sol.', 'Allonge les bras loin devant et respire dans le dos.'],
     sens: 'Dans le dos, les épaules et les hanches.', evite: 'Forcer si les genoux tirent.', facile: 'Glisse un coussin entre les fesses et les talons.',
     voix: 'Fesses vers les talons, bras loin devant. Respire dans ton dos.',
@@ -295,7 +298,7 @@ export const POSTURES = [
     z: [['cuisseP', 6, 8], ['cuisseL', -6, 8]],
   },
   {
-    id: 'souffle', tech: 'Souffle du Roseau', nom: 'Respiration lente au sol', retour: true, voies: 'rbtg', rang: 0, ordre: 4, dyn: 10,
+    id: 'souffle', tech: 'Souffle du Roseau', nom: 'Respiration lente au sol', retour: true, voies: 'rbtgdps', rang: 0, ordre: 4, dyn: 10,
     geste: ['En tailleur, ou sur une chaise, dos long.', 'Inspire par le nez pendant 4 secondes.', 'Souffle lentement pendant 6 secondes.'],
     sens: 'Le cœur ralentit, le corps enregistre la séance.', evite: 'Bloquer ta respiration.', facile: 'Allonge-toi si c\'est plus confortable.',
     voix: 'Inspire par le nez, souffle lentement. C\'est ici que le corps apprend.',
@@ -325,7 +328,7 @@ export const POSTURES = [
     z: [['bas', -9, 9], ['haut', -9, 9]],
   },
   {
-    id: 'torsion', tech: 'Torsion du Typhon', nom: 'Torsion couchée', voies: 'bt', rang: 0, ordre: 3, bi: true,
+    id: 'torsion', tech: 'Torsion du Typhon', nom: 'Torsion couchée', voies: 'btds', rang: 0, ordre: 3, bi: true,
     geste: ['Sur le dos, bras en croix, genoux pliés.', 'Laisse tomber les deux genoux d\'un côté.', 'Tourne la tête de l\'autre côté, épaules au sol.'],
     sens: 'Dans le bas du dos, la fesse et la poitrine.', evite: 'Forcer pour coller les genoux au sol.', facile: 'Glisse un coussin sous les genoux.',
     voix: 'Laisse tomber les genoux d\'un côté, les épaules restent au sol.',
@@ -345,7 +348,7 @@ export const POSTURES = [
     z: [['cuisseP', -7], ['tibiaP', -6, 7]],
   },
   {
-    id: 'lotus', tech: 'Nœud du Lotus', nom: 'Cheville sur le genou, couché', voies: 'tgb', rang: 0, ordre: 3, bi: true,
+    id: 'lotus', tech: 'Nœud du Lotus', nom: 'Cheville sur le genou, couché', voies: 'tgbd', rang: 0, ordre: 3, bi: true,
     geste: ['Sur le dos, pose une cheville sur le genou opposé.', 'Attrape l\'arrière de la cuisse du dessous.', 'Ramène-la vers toi, la tête reste au sol.'],
     sens: 'Dans la fesse de la jambe croisée.', evite: 'Tirer sur le tibia ou le genou.', facile: 'Laisse le pied du dessous au sol.',
     voix: 'Cheville sur le genou opposé. Ramène la cuisse vers toi, la tête au sol.',
@@ -356,7 +359,7 @@ export const POSTURES = [
     z: [['cuisseP', 7, 10]],
   },
   {
-    id: 'boule', tech: 'Carapace', nom: 'Genoux contre la poitrine', voies: 'bt', rang: 0, ordre: 3,
+    id: 'boule', tech: 'Carapace', nom: 'Genoux contre la poitrine', voies: 'btd', rang: 0, ordre: 3,
     geste: ['Sur le dos, ramène les deux genoux vers toi.', 'Entoure les jambes avec les bras.', 'Laisse le bas du dos s\'élargir au sol.'],
     sens: 'Dans le bas du dos et les fesses.', evite: 'Décoller la tête et crisper la nuque.', facile: 'Un genou à la fois.',
     voix: 'Ramène les genoux vers toi, relâche la nuque et le bas du dos.',
@@ -375,6 +378,7 @@ export const POSTURES = [
     b: { hy: 47, t: [-140, -146], h: 176, jp: { x: 32, p: 0 }, jl: { x: 36, p: 0 }, bp: { x: 8 }, bl: { x: 12 } },
     z: [['cuisseP', 6, 9]],
   },
+  ...QUETES_POSTURES,
 ];
 
 export const PAR_ID = Object.fromEntries(POSTURES.map((p) => [p.id, p]));
@@ -393,7 +397,7 @@ const COTES = {
   demipince: ['G', ['Jambe gauche tendue', 'Jambe droite tendue']], torsion: ['D', ['Genoux à gauche', 'Genoux à droite']],
   ciel: ['D', JAMBE], lotus: ['G', ['Cheville gauche sur le genou', 'Cheville droite sur le genou']],
 };
-for (const p of POSTURES) if (p.bi) [p.montre, p.textes] = COTES[p.id];
+for (const p of POSTURES) if (COTES[p.id]) [p.montre, p.textes] = COTES[p.id];
 
 export const texteCote = (p, cote) => (cote ? p.textes[cote === 'G' ? 0 : 1] : '');
 export const enMiroir = (p, cote) => !!cote && cote !== p.montre;

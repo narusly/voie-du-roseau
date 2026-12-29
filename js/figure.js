@@ -5,6 +5,8 @@
 // Vue « face »  : p = côté gauche de l'écran, l = côté droit (comme dans un miroir).
 // Vue « dessus » : allongé, vu du dessus (même squelette que « face », sans sol).
 
+import { estMain, poseMain, dessinerMain } from './mains.js';
+
 const LONG = { t1: 27, t2: 29, cou: 7, tete: 17, bras: 27, avant: 26, cuisse: 41, tibia: 41, pied: 14 };
 const EPAULE = 17, HANCHE = 9; // demi-largeurs en vue de face
 const RAD = Math.PI / 180;
@@ -111,7 +113,7 @@ export function entre(a, b, t) {
   const liste = (x, y) => x.map((v, i) => ang(v, y[i]));
   const ech = {};
   for (const k of new Set([...Object.keys(a.ech || {}), ...Object.keys(b.ech || {})])) ech[k] = mix(a.ech?.[k] ?? 1, b.ech?.[k] ?? 1, t);
-  return { ...b, t: liste(a.t, b.t), h: ang(a.h, b.h), bp: liste(a.bp, b.bp), bl: liste(a.bl, b.bl), jp: liste(a.jp, b.jp), jl: liste(a.jl, b.jl), ech };
+  return { ...b, regard: mix(a.regard || 0, b.regard || 0, t), t: liste(a.t, b.t), h: ang(a.h, b.h), bp: liste(a.bp, b.bp), bl: liste(a.bl, b.bl), jp: liste(a.jp, b.jp), jl: liste(a.jl, b.jl), ech };
 }
 
 /* ---------- Dessin ---------- */
@@ -123,6 +125,10 @@ export const TENUES = {
   mer: { nom: 'Gi de la tortue', gi: '#2a9fd0', ombre: '#1a7299' },
   braise: { nom: 'Gi de la grue', gi: '#e2445c', ombre: '#a82a42' },
   nuit: { nom: 'Gi du grand chêne', gi: '#2f3440', ombre: '#1c2029' },
+  singe: { nom: 'Gi du singe', gi: '#e58a3a', ombre: '#b0621c' },
+  lune: { nom: 'Gi de la lune', gi: '#8c7ae6', ombre: '#6653b8' },
+  chamois: { nom: 'Gi du chamois', gi: '#a9b84a', ombre: '#7d8a2c' },
+  serpent: { nom: 'Gi du serpent', gi: '#d05ab8', ombre: '#9a3a86' },
 };
 const PEAU = '#f2b98c', PEAU_OMBRE = '#cf9067', ENCRE = '#14201f', BANDEAU = '#ef4a2c', CHEVEUX = '#2b2233';
 
@@ -243,9 +249,10 @@ function zonesSvg(j, zones, force) {
  * t : 0 = départ, 1 = étirement complet.
  */
 export function dessiner(p, t, opt = {}) {
+  const tenue = TENUES[opt.tenue] || TENUES.blanc;
+  if (estMain(p.v)) return `<g fill="none" stroke-linecap="round" stroke-linejoin="round" ${opt.miroir ? 'transform="translate(320 0) scale(-1 1)"' : ''}>${dessinerMain(p, t, tenue, opt.zones)}</g>`;
   const n = entre(p.a, p.b, t);
   const j = articulations(n);
-  const tenue = TENUES[opt.tenue] || TENUES.blanc;
   const ceinture = opt.ceinture || '#ffffff';
   const vent = Math.sin((opt.temps || 0) * 1.7) * 3;
   const face = n.v !== 'cote';
@@ -293,6 +300,11 @@ function propSvg(q, j, xy) {
     const d = chemin(c ? [a, b, c] : [a, b]);
     return trait(d, 7, ENCRE) + trait(d, 3.6, '#ffd23f');
   }
+  if (q.t === 'jointes') { // paumes (sens 1) ou dos des mains (sens -1) l'un contre l'autre
+    const [a, b] = [j.bp[2], j.bl[2]], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2 + 3 * q.sens, h = 21 * q.sens;
+    const main = (s, c) => `<path d="M${f1(x)} ${f1(y - h)}Q${f1(x + s * 8)} ${f1(y - h * 0.5)} ${f1(x + s * 8)} ${f1(y + 3 * q.sens)}L${f1(x)} ${f1(y + 6 * q.sens)}Z" fill="${c}" stroke="${ENCRE}" stroke-width="2.4"/>`;
+    return main(-1, PEAU) + main(1, PEAU_OMBRE);
+  }
   if (q.t === 'bloc') {
     const a = xy(q.sous);
     return `<rect x="${f1(a[0] + (q.dx || 0) - q.l / 2)}" y="${f1(a[1] + (q.dy || 5))}" width="${q.l}" height="${q.h}" rx="5" fill="#ffd23f" stroke="${ENCRE}" stroke-width="2.6"/>`;
@@ -303,6 +315,7 @@ function propSvg(q, j, xy) {
 /** Résout les deux poses clés d'une posture (à faire une seule fois). */
 export function prepare(p) {
   const v = p.v || 'cote';
+  if (estMain(v)) return { ...p, a: poseMain(v, p.a), b: poseMain(v, p.b) };
   const b = resoudre({ v, ...p.b });
   const a = p.a ? resoudre({ v, ...p.a }) : resoudre({ v });
   return { ...p, v, a, b };

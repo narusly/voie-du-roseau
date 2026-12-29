@@ -1,11 +1,11 @@
 // Écrans de l'appli : combat du jour, voies, techniques, progrès, réglages.
 import { POSTURES, PAR_ID } from './postures.js';
 import { vignette, TENUES } from './figure.js';
-import { VOIES, ORDRE_VOIES, ENNEMIS, FORMES, CEINTURES, MAITRISES, PAROLES, EPREUVES, TROPHEES, METAUX } from './donnees.js';
+import { VOIES, ORDRE_VOIES, QUETES, couleurDe, ENNEMIS, FORMES, nomForme, CEINTURES, MAITRISES, PAROLES, EPREUVES, TROPHEES, METAUX } from './donnees.js';
 import { ennemiSvg, maitreSvg } from './ennemis.js';
 import * as E from './etat.js';
 import { lancer, animer, figure, apparence } from './seance.js';
-import { son, reveiller } from './son.js';
+import { son, reveiller, garderVoix } from './son.js';
 import { $, esc, poser, icone, duree, minus, pluriel, toast, flammeSvg, tropheeSvg, ceintureSvg } from './outils.js';
 
 E.charger();
@@ -24,8 +24,13 @@ function semaine() {
   }).join('')}</ol>`;
 }
 
+const choix = (k) => {
+  const h = new Date().getHours(), em = k === E.voieDuJour() ? 'Conseillée' : k === 'd' && (h >= 21 || h < 4) ? 'C\'est l\'heure' : '';
+  return `<button data-a="voie" data-v="${k}" data-voie="${k}" class="${k === voie ? 'on' : ''}" aria-pressed="${k === voie}"><strong>${VOIES[k].court}</strong><span>${VOIES[k].but}</span>${em ? `<em>${em}</em>` : ''}</button>`;
+};
 function vueCombat() {
   const a = E.adversaire(voie), d = ENNEMIS[a.e], s = E.versSuivant(), v = VOIES[voie], st = S();
+  const quete = QUETES.includes(voie), min = quete ? 5 : st.duree;
   const fait = st.seances.some((x) => x.d === E.jour());
   const dues = E.epreuvesDues().length;
   const parole = PAROLES[Math.abs(E.ecartJours('2026-01-01', E.jour())) % PAROLES.length];
@@ -36,14 +41,15 @@ function vueCombat() {
       <button class="feu" data-a="flamme" aria-label="Flamme : ${pluriel(st.flamme, 'jour')}">${flammeSvg(fait)}<b>${st.flamme}</b></button>
       <button class="rond" data-a="reglages" aria-label="Réglages">${icone('reglages')}</button>
     </header>
-    <div class="a-nom"><h1>${esc(d.nom)}</h1><p>${esc(d.titre)}, ${FORMES[a.f].toLowerCase()}</p>
+    <div class="a-nom"><h1>${esc(d.nom)}</h1><p>${esc(d.titre)}, ${d.chef ? `lieutenant de ${ENNEMIS[d.chef].nom}` : FORMES[a.f].toLowerCase()}</p>
       <div class="pv" role="img" aria-label="Points de vie : ${a.pv} sur ${a.max}"><i style="width:${(100 * a.pv) / a.max}%"></i></div><p class="pv-n">${a.pv} / ${a.max} PV</p></div>
     <div class="a-duel">${roseaux}<svg class="heros" viewBox="70 14 180 210" id="heros" aria-hidden="true"></svg>${ennemiSvg(a.e, a.f, 'souffle')}</div>
-    <div class="a-cta"><button class="btn or grand" data-a="go" data-min="${st.duree}"><span>${fait ? 'Encore un round' : 'Au combat !'}</span><small>${st.duree} minutes, ${esc(minus(v.but))}</small></button>
-      <button class="btn sombre" data-a="go" data-min="3"><span>Pas le temps ? 3 minutes</span></button></div>
+    <div class="a-cta"><button class="btn or grand" data-a="go" data-min="${min}"><span>${quete ? 'Quête secondaire !' : fait ? 'Encore un round' : 'Au combat !'}</span><small>${min} minutes, ${esc(minus(v.but))}</small></button>
+      <button class="btn sombre" data-a="go" data-min="${quete ? 10 : 3}"><span>${quete ? 'J\'ai le temps : 10 minutes' : 'Pas le temps ? 3 minutes'}</span></button></div>
   </section>
   <div class="page">
-    <section><h2>Choisis ta voie</h2><div class="choix">${ORDRE_VOIES.map((k) => `<button data-a="voie" data-v="${k}" data-voie="${k}" class="${k === voie ? 'on' : ''}" aria-pressed="${k === voie}"><strong>${VOIES[k].court}</strong><span>${VOIES[k].but}</span>${k === E.voieDuJour() ? '<em>Conseillée</em>' : ''}</button>`).join('')}</div></section>
+    <section><h2>Choisis ta voie</h2><div class="choix">${ORDRE_VOIES.map(choix).join('')}</div></section>
+    <section><h2>Quêtes secondaires</h2><p class="intro">Cinq minutes en plus, quand tu en as envie. Ta voie conseillée passe d'abord.</p><div class="choix">${QUETES.map(choix).join('')}</div></section>
     <section><h2>Cette semaine</h2>${semaine()}</section>
     <section class="parole">${maitreSvg()}<blockquote>${esc(parole)}<cite>Maître Roseau</cite></blockquote></section>
     ${dues ? `<section><button class="ligne" data-a="onglet" data-v="progres"><span><strong>${dues === 5 && !Object.keys(st.mesures).length ? 'Mesure ton point de départ' : `${pluriel(dues, 'épreuve')} à passer`}</strong><span>Cinq petits tests, tous les 15 jours environ, pour voir tes progrès.</span></span>${icone('chevron')}</button></section>` : ''}
@@ -52,27 +58,31 @@ function vueCombat() {
 
 /* ---------- Écran Voies ---------- */
 function vueVoies() {
+  const carte = (k) => {
+    const v = VOIES[k], d = ENNEMIS[v.ennemi], combats = E.parcoursVoie(k);
+    const noms = combats.filter((c) => ENNEMIS[c.e].chef).map((c) => (c.etat === 'loin' ? '???' : ENNEMIS[c.e].nom));
+    const sec = S().seances.filter((s) => s.voie === k).reduce((n, s) => n + s.sec, 0);
+    return `<article class="voie" data-voie="${k}"><header><h2>${v.but}</h2><p>${v.nom} · ${sec ? heures(sec) : 'à découvrir'}</p></header>
+      <div class="formes">${combats.map((c) => `<figure class="${c.etat}">${ennemiSvg(c.e, c.f)}<figcaption>${c.etat === 'ko' ? 'Vaincu' : c.etat === 'la' ? `${Math.max(1, Math.round(100 * c.part))} % PV` : ENNEMIS[c.e].chef ? '???' : nomForme(c.e, c.f)}</figcaption></figure>`).join('')}</div>
+      <p class="zone"><strong>${esc(d.nom)}</strong> garde : ${minus(v.zone)}. Ses lieutenants : ${noms.join(' et ')}.</p>
+      <button class="btn or" data-a="aller" data-v="${k}"><span>${E.voieFinie(k) ? 'S\'entraîner ici' : 'Combattre ici'}</span></button></article>`;
+  };
   const chene = E.quatreVaincus();
   return `${entete('Les voies')}<div class="page">
-    <p class="intro">Quatre voies, quatre adversaires, trois formes chacun. Au bout du chemin, le Grand Chêne.</p>
-    ${ORDRE_VOIES.map((k) => {
-      const v = VOIES[k], d = ENNEMIS[v.ennemi], c = S().combats[v.ennemi] || { f: 1, pv: E.pvMax(v.ennemi, 1) };
-      const sec = S().seances.filter((s) => s.voie === k).reduce((n, s) => n + s.sec, 0);
-      return `<article class="voie" data-voie="${k}"><header><h2>${v.but}</h2><p>${v.nom} · ${sec ? heures(sec) : 'à découvrir'}</p></header>
-        <div class="formes">${[1, 2, 3].map((f) => `<figure class="${c.f > f ? 'ko' : c.f === f ? 'la' : 'loin'}">${ennemiSvg(v.ennemi, f)}<figcaption>${c.f > f ? 'Vaincu' : c.f === f ? `${Math.round((100 * c.pv) / E.pvMax(v.ennemi, f))} % PV` : FORMES[f]}</figcaption></figure>`).join('')}</div>
-        <p class="zone"><strong>${esc(d.nom)}</strong> garde : ${minus(v.zone)}.</p>
-        <button class="btn or" data-a="aller" data-v="${k}"><span>${E.vaincu(v.ennemi) ? 'S\'entraîner ici' : 'Combattre ici'}</span></button></article>`;
-    }).join('')}
-    <article class="voie finale" data-voie="c"><header><h2>Le Grand Chêne</h2><p>${chene ? 'Il t\'attend. Toutes les voies mènent à lui.' : 'Il apparaît quand les quatre autres sont vaincus.'}</p></header>
+    <p class="intro">Sur chaque voie, un chef à faire tomber trois fois et ses deux lieutenants. Au bout du chemin, le Grand Chêne.</p>
+    ${ORDRE_VOIES.map(carte).join('')}
+    <article class="voie finale" data-voie="c"><header><h2>Le Grand Chêne</h2><p>${chene ? 'Il t\'attend. Toutes les voies mènent à lui.' : 'Il apparaît quand les quatre chefs sont vaincus.'}</p></header>
       <div class="formes un"><figure class="${chene ? 'la' : 'loin'}">${ennemiSvg('chene', chene ? E.adversaire('r').f : 1)}</figure></div>
       ${S().cycle > 1 ? `<p class="zone">Cycle ${S().cycle} en cours.</p>` : ''}</article>
+    <h2>Quêtes secondaires</h2><p class="intro">Des boss plus courts, pour les zones qu'on oublie. Ils ne comptent pas pour le Grand Chêne, mais laissent chacun leur tenue.</p>
+    ${QUETES.map(carte).join('')}
   </div>`;
 }
 
 /* ---------- Écran Techniques ---------- */
 function carteTech(p) {
   const ok = E.debloquee(p), n = E.niveau(p.id), exclue = S().exclus.includes(p.id);
-  return `<button class="tech ${ok ? '' : 'close'} ${exclue ? 'exclue' : ''}" data-a="tech" data-v="${p.id}" data-voie="${p.voies.length > 2 ? 'n' : p.voies[0]}">
+  return `<button class="tech ${ok ? '' : 'close'} ${exclue ? 'exclue' : ''}" data-a="tech" data-v="${p.id}" data-voie="${couleurDe(p.voies)}">
     <span class="t-img">${vignette(figure(p.id), { ...apparence(), t: 1 })}${ok ? '' : `<span class="verrou">${icone('cadenas')}</span>`}</span>
     <strong>${esc(p.tech)}</strong><span>${esc(p.nom)}</span>
     <span class="t-niv">${ok ? (exclue ? 'Mise de côté' : `<span class="points" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>${MAITRISES[n].nom}`) : CEINTURES[p.rang].nom}</span></button>`;
@@ -80,13 +90,13 @@ function carteTech(p) {
 function vueTech() {
   const l = POSTURES.filter((p) => filtre === 'toutes' || p.voies.includes(filtre));
   return `${entete('Techniques')}<div class="page">
-    <div class="filtres" role="group" aria-label="Filtrer par voie">${[['toutes', 'Toutes'], ...ORDRE_VOIES.map((k) => [k, VOIES[k].court])].map(([k, n]) => `<button data-a="filtre" data-v="${k}" data-voie="${k === 'toutes' ? 'n' : k}" class="${filtre === k ? 'on' : ''}" aria-pressed="${filtre === k}">${n}</button>`).join('')}</div>
+    <div class="filtres" role="group" aria-label="Filtrer par voie">${[['toutes', 'Toutes'], ...[...ORDRE_VOIES, ...QUETES].map((k) => [k, VOIES[k].court])].map(([k, n]) => `<button data-a="filtre" data-v="${k}" data-voie="${k === 'toutes' ? 'n' : k}" class="${filtre === k ? 'on' : ''}" aria-pressed="${filtre === k}">${n}</button>`).join('')}</div>
     <p class="intro">${POSTURES.every(E.debloquee) ? `Les ${POSTURES.length} techniques sont débloquées. À toi de les maîtriser.` : `${POSTURES.filter(E.debloquee).length} techniques débloquées sur ${POSTURES.length}. Les autres arrivent avec les ceintures.`}</p>
     <div class="grille">${l.map(carteTech).join('')}</div></div>`;
 }
 function ficheTech(id) {
   const p = PAR_ID[id], ok = E.debloquee(p), exclue = S().exclus.includes(id), sec = S().maitrise[id] || 0, n = E.niveau(id), suiv = MAITRISES[n + 1];
-  ouvrir(p.tech, `<div class="demo" data-voie="${p.voies.length > 2 ? 'n' : p.voies[0]}"><svg viewBox="0 0 320 240" id="demo" aria-hidden="true"></svg></div>
+  ouvrir(p.tech, `<div class="demo" data-voie="${couleurDe(p.voies)}"><svg viewBox="0 0 320 240" id="demo" aria-hidden="true"></svg></div>
     <p class="vrai-nom">${esc(p.nom)}${p.bi ? ', de chaque côté' : ''}</p>
     <ol>${p.geste.map((g) => `<li>${esc(g)}</li>`).join('')}</ol>
     <dl class="conseils"><div><dt>Ce que tu dois sentir</dt><dd>${esc(p.sens)}</dd></div><div><dt>À éviter</dt><dd>${esc(p.evite)}</dd></div><div><dt>Plus facile</dt><dd>${esc(p.facile)}</dd></div></dl>
@@ -130,7 +140,7 @@ function vueProgres() {
     <section><h2>Les épreuves</h2><p class="intro">Refais-les tous les 15 jours, après une séance, quand le corps est chaud.</p>
       <div class="epreuves">${EPREUVES.map((e) => { const l = st.mesures[e.id]; return `<button data-a="epreuve" data-v="${e.id}" class="ep"><span><strong>${esc(e.nom)}</strong><span>${l?.length ? (gain(e, l) || 'Point de départ noté') : 'Pas encore mesuré'}</span></span>${l?.length > 1 ? courbe(e, l, 84, 40) : ''}<b>${l?.length ? esc(e.valeur(l.at(-1).v)) : 'À faire'}</b>${dues.includes(e.id) && l?.length ? '<em>À refaire</em>' : ''}</button>`; }).join('')}</div></section>
     <section><h2>Cinq dernières semaines</h2><ol class="calendrier" aria-label="Jours d'entraînement">${jours.map((j) => { const f = st.seances.some((x) => x.d === j), r = st.repos.includes(j); return `<li class="${f ? 'fait' : r ? 'repos' : ''} ${j === auj ? 'auj' : ''} ${j > auj ? 'futur' : ''}"><span class="vh">${dateCourte(j)}${f ? ', séance faite' : r ? ', repos' : ''}</span><i aria-hidden="true">${E.dateDe(j).getDate()}</i></li>`; }).join('')}</ol></section>
-    <section><h2>Tenues</h2><div class="tenues">${Object.entries(TENUES).map(([k, t]) => { const a = st.tenues.includes(k); return `<button data-a="tenue" data-v="${k}" class="${st.tenue === k ? 'on' : ''}" ${a ? '' : 'disabled'} aria-pressed="${st.tenue === k}"><span style="background:linear-gradient(120deg,${t.gi} 55%,${t.ombre} 55%)">${a ? '' : icone('cadenas')}</span>${esc(t.nom)}</button>`; }).join('')}</div><p class="note">Chaque adversaire vaincu dans sa première forme te laisse la sienne. Le Grand Chêne garde la dernière.</p></section>
+    <section><h2>Tenues</h2><div class="tenues">${Object.entries(TENUES).map(([k, t]) => { const a = st.tenues.includes(k); return `<button data-a="tenue" data-v="${k}" class="${st.tenue === k ? 'on' : ''}" ${a ? '' : 'disabled'} aria-pressed="${st.tenue === k}"><span style="background:linear-gradient(120deg,${t.gi} 55%,${t.ombre} 55%)">${a ? '' : icone('cadenas')}</span>${esc(t.nom)}</button>`; }).join('')}</div><p class="note">Chaque chef vaincu dans sa première forme te laisse la sienne. Le Grand Chêne garde la dernière.</p></section>
     <section><h2>Trophées, ${nT} sur ${TROPHEES.length}</h2><ul class="trophees">${TROPHEES.map((t) => `<li class="${st.trophees[t.id] ? 'ok' : ''}">${tropheeSvg(METAUX[t.m], !!st.trophees[t.id])}<div><strong>${esc(t.nom)}</strong><p>${esc(t.d)}</p></div><span>${st.trophees[t.id] ? dateCourte(st.trophees[t.id]) : METAUX[t.m][2]}</span></li>`).join('')}</ul></section>
   </div>`;
 }
@@ -189,7 +199,7 @@ function reglages() {
   const st = S();
   ouvrir('Réglages', `
     <h3>Durée d'une séance</h3><div class="segment">${[5, 10, 15].map((m) => `<button data-a="duree" data-v="${m}" class="${st.duree === m ? 'on' : ''}" aria-pressed="${st.duree === m}">${m} min</button>`).join('')}</div>
-    <h3>Sons</h3>${bascule('voix', 'Voix du maître', 'Annonce les postures, pour ne pas regarder l\'écran.')}${bascule('sons', 'Bruitages', 'Gong, coups et compte à rebours.')}${bascule('musique', 'Musique de koto', 'Coupe-la pour garder ta propre musique.')}
+    <h3>Sons</h3>${bascule('voix', 'Voix du guide', 'Une voix calme annonce les postures et le souffle.')}${bascule('sons', 'Bruitages', 'Gong, coups et compte à rebours.')}${bascule('musique', 'Musique de koto', 'Coupe-la pour garder ta propre musique.')}
     <p class="note">Aucun son ? Vérifie le bouton silencieux et le volume de l'iPhone.</p>
     <h3>Ton moment</h3><label class="saisie">Je m'étire <input id="ancre" type="text" maxlength="80" value="${esc(st.ancre)}" placeholder="après ma douche du soir"></label>
     <p class="note">Pour un rappel fiable, dis à Siri : « Rappelle-moi tous les jours à 19 h de m'étirer ». Une appli web ne peut pas te relancer toute seule.</p>
@@ -199,6 +209,7 @@ function reglages() {
     <h3>À savoir</h3>
     <p class="note">Une tension légère, c'est bien. Une douleur vive, des fourmis ou un vertige : on arrête. En cas de blessure, de prothèse, d'ostéoporose ou de grossesse, demande d'abord l'avis d'un médecin ou d'un kiné. S'étirer ne remplace pas la marche ni le renforcement.</p>
     <p class="note">Les durées s'appuient sur les <a href="https://pubmed.ncbi.nlm.nih.gov/39614059/" target="_blank" rel="noopener">travaux d'Ingram et ses collègues (2024)</a> et les <a href="https://www.acsm.org/blog-detail/acsm-certified-blog/2021/03/18/stretching-and-flexibility-guidelines-update" target="_blank" rel="noopener">recommandations de l'ACSM (2021)</a>.</p>
+    <p class="note">Voix de synthèse : Kokoro, voix ff_siwis, d'après le corpus SIWIS (CC BY 4.0).</p>
     <button class="btn danger" data-a="effacer"><span>Tout effacer et recommencer</span></button>`);
 }
 function ficheFlamme() {
@@ -244,6 +255,7 @@ function rendre(haut = true) {
   vue.dataset.onglet = onglet;
   poser($('#onglets'), ONGLETS.map(([k, n, i]) => `<button data-a="onglet" data-v="${k}" class="${k === onglet ? 'on' : ''}" ${k === onglet ? 'aria-current="page"' : ''}>${icone(i)}<span>${n}</span></button>`).join(''));
   if (onglet === 'combat') animer($('#heros'), 'garde', { zones: 0 });
+  if (onglet === 'tech') { const f = $('.filtres'), o = $('.on', f); f.scrollLeft = o.offsetLeft - (f.clientWidth - o.offsetWidth) / 2; }
   if (onglet === 'progres') animer($('#moi'), 'victoire', { zones: 0 });
   if (haut) window.scrollTo(0, 0);
 }
@@ -254,7 +266,7 @@ function demarrer(min) {
 
 const ACTIONS = {
   onglet: (v) => { onglet = v; rendre(); },
-  voie: (v) => { voie = v; rendre(false); },
+  voie: (v) => { voie = v; rendre(QUETES.includes(v)); },
   aller: (v) => { voie = v; onglet = 'combat'; rendre(); },
   filtre: (v) => { filtre = v; rendre(false); },
   go: (v, d) => demarrer(Number(d.min)),
@@ -326,6 +338,7 @@ ouverture();
 voie = E.voieDuJour();
 rendre();
 if (!S().intro) intro();
+setTimeout(garderVoix, 2500);
 // L'appli reste souvent ouverte en arrière-plan : on se remet à jour quand le jour change.
 let jourVu = E.jour();
 document.addEventListener('visibilitychange', () => {

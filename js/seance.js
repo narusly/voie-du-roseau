@@ -1,11 +1,12 @@
 // Déroulé d'une séance : minuteur, démonstration, voix, combat, puis bilan.
 import { PAR_ID, DECORS, texteCote, enMiroir } from './postures.js';
 import { prepare, dessiner, vignette, TENUES } from './figure.js';
-import { ENNEMIS, FORMES, CEINTURES, MAITRISES, TROPHEES, METAUX } from './donnees.js';
+import { ENNEMIS, FORMES, nomForme, CEINTURES, MAITRISES, TROPHEES, METAUX } from './donnees.js';
 import { ennemiSvg, maitreSvg } from './ennemis.js';
 import * as E from './etat.js';
-import { son, dire, taire, reveiller, jouerMusique, arreterMusique } from './son.js';
-import { $, esc, poser, icone, duree, auHasard, doux, flammeSvg, tropheeSvg, ceintureSvg, typo } from './outils.js';
+import * as D from './doublage.js';
+import { son, dire, preparer, taire, reveiller, jouerMusique, arreterMusique } from './son.js';
+import { $, esc, poser, icone, duree, minus, auHasard, doux, flammeSvg, tropheeSvg, ceintureSvg, typo } from './outils.js';
 
 const VITE = ['localhost', '127.0.0.1'].includes(location.hostname) ? Number(new URLSearchParams(location.search).get('vite')) || 1 : 1;
 const figures = {};
@@ -42,7 +43,7 @@ export function lancer({ voie, min, etapes, libre = false }, retour) {
   const racine = $('#seance');
   const { S } = E;
   let i = 0, phase = 'prep', t = 0, pause = false, fini = false, dernier = performance.now(), dessinA = 0, temps = 0;
-  let combo = 1, degats = 0, prochainCoup = 5, dixDit = false, ticA = -1, verrou = null, bulleA = 0;
+  let combo = 1, degats = 0, prochainCoup = 5, dixDit = false, respire = -1, ticA = -1, verrou = null, bulleA = 0;
   const faits = [], chutes = [];
   const total = etapes.length;
 
@@ -88,7 +89,7 @@ export function lancer({ voie, min, etapes, libre = false }, retour) {
     const cle = `${a.e}${a.f}`;
     if (el.boss.dataset.cle !== cle) {
       el.boss.dataset.cle = cle;
-      poser(el.boss, `<div class="b-img">${ennemiSvg(a.e, a.f)}</div><div class="b-txt"><p><strong>${d.nom}</strong> <span>${FORMES[a.f]}</span></p><div class="pv"><i></i></div><p class="bulle" id="s-bulle"></p></div>`);
+      poser(el.boss, `<div class="b-img">${ennemiSvg(a.e, a.f)}</div><div class="b-txt"><p><strong>${d.nom}</strong> <span>${nomForme(a.e, a.f)}</span></p><div class="pv"><i></i></div><p class="bulle" id="s-bulle"></p></div>`);
     }
     $('.pv i', el.boss).style.width = `${(100 * a.pv) / a.max}%`;
     if (touche) { const im = $('.b-img', el.boss); im.classList.remove('touche'); void im.offsetWidth; im.classList.add('touche'); }
@@ -116,23 +117,26 @@ export function lancer({ voie, min, etapes, libre = false }, retour) {
     for (const v of ev) {
       chutes.push(v);
       son.victoire();
-      const d = ENNEMIS[v.e];
-      if (v.f < 3) { annoncer(`${d.nom} change de forme !`, FORMES[v.f + 1]); dire(`${d.nom} change de forme.`, false); }
-      else { annoncer(`${d.nom} est vaincu !`, d.chute); dire(`${d.nom} est vaincu.`, false); }
+      const d = ENNEMIS[v.e], r = v.releve && ENNEMIS[v.releve[0]];
+      if (r?.chef) { annoncer(`${d.nom} ${d.chef ? 'est vaincu' : 's\'enfuit'} !`, `« ${r.nom}, à toi ! »`); dire([(d.chef ? D.vaincu : D.fuite)(v.e), D.releve(v.releve[0])], false); }
+      else if (r) { annoncer(`${d.nom} est vaincu !`, `${r.nom} revient : ${FORMES[v.releve[1]].toLowerCase()}`); dire([D.vaincu(v.e), D.revient(v.releve[0])], false); }
+      else if (v.e === 'chene' && v.f < 3) { annoncer(`${d.nom} change de forme !`, FORMES[v.f + 1]); dire(D.FIXES.mue, false); }
+      else { annoncer(`${d.nom} est vaincu !`, d.chute); dire(D.vaincu(v.e), false); }
     }
     majBoss(true);
     if (!ev.length && Math.random() < 0.1) bulle(auHasard(ENNEMIS[E.adversaire(voie).e].mal));
   }
 
-  function debutEtape(prefixe = '') {
+  const annonce = (e) => (e.cote === 'D' ? D.autreCote : D.technique)(PAR_ID[e.id]);
+  function debutEtape(prefixe = null) {
     const e = etapes[i], p = PAR_ID[e.id];
-    phase = 'prep'; t = 0; prochainCoup = 5; dixDit = false; ticA = -1;
+    phase = 'prep'; t = 0; prochainCoup = 5; dixDit = false; respire = -1; ticA = -1;
     poser(el.tech, esc(p.tech)); poser(el.nom, esc(p.nom));
     poser(el.cote, esc(texteCote(p, e.cote))); el.cote.hidden = !e.cote;
     poser(el.sens, `<b>Ce que tu dois sentir</b> ${esc(p.sens)}`);
     racine.dataset.phase = 'prep';
-    if (e.cote === 'D') dire(`${prefixe}On change de côté. ${texteCote(p, 'D')}.`);
-    else dire(`${prefixe}${p.nom}. ${e.cote ? texteCote(p, 'G') + '. ' : ''}${p.voix}`);
+    dire(prefixe ? [prefixe, annonce(e)] : annonce(e));
+    if (etapes[i + 1]) preparer(annonce(etapes[i + 1]));
     if (!libre && i % 3 === 0) bulle(auHasard(ENNEMIS[E.adversaire(voie).e].piques));
     maj(true);
   }
@@ -152,7 +156,7 @@ export function lancer({ voie, min, etapes, libre = false }, retour) {
   function passer() {
     if (phase === 'tenir') noter(t);
     combo = 1;
-    suivante('');
+    suivante(null);
   }
 
   function maj(force) {
@@ -196,10 +200,12 @@ export function lancer({ voie, min, etapes, libre = false }, retour) {
       phase = 'tenir'; t = 0; ticA = -1; racine.dataset.phase = 'tenir'; son.change();
     } else if (phase === 'tenir') {
       if (t >= prochainCoup && t < dur) { prochainCoup += 5; coup(10); }
-      if (!dixDit && dur >= 25 && reste <= 10) { dixDit = true; dire('Encore dix secondes.', false); }
+      const p = PAR_ID[e.id], temps10 = Math.floor(t / 10) * 2 + (t % 10 >= 4 ? 1 : 0); // inspire 4 s, souffle 6 s
+      if (p.retour) { if (temps10 !== respire && t < dur - 1) { respire = temps10; dire(temps10 % 2 ? D.FIXES.souffle : D.FIXES.inspire, false); } }
+      else if (!dixDit && dur >= 25 && reste <= 10) { dixDit = true; dire(D.FIXES.dix, false); }
       if (t >= dur) {
         noter(dur); coup(22, true); combo = Math.min(1.6, combo + 0.1);
-        maj(); suivante('Relâche. ');
+        maj(); suivante(D.FIXES.relache);
         if (fini) return;
       }
     }
@@ -238,7 +244,7 @@ export function lancer({ voie, min, etapes, libre = false }, retour) {
       const saut = etapes[i].cote === 'G' && etapes[i + 1]?.id === id ? 2 : 1;
       E.sauver(); mettreEnPause(false);
       for (let k = 0; k < saut - 1; k++) { jauges[i].classList.add('ok'); i++; phase = 'prep'; }
-      suivante('Posture retirée. ');
+      suivante(D.FIXES.retiree);
     } else if (a === 'arreter') { if (phase === 'tenir') noter(t); finir(false); }
   }
   const cache = () => { if (document.hidden) mettreEnPause(true); };
@@ -254,6 +260,7 @@ export function lancer({ voie, min, etapes, libre = false }, retour) {
     racine.removeEventListener('click', clic);
     const b = libre ? pratiquer(faits) : E.terminer({ voie, min, faits, complete });
     if (b.sec < 20) { fermer(); return; }
+    if (complete && !libre) dire(D.FIXES.fin, false);
     bilan({ ...b, voie, degats, chutes, complete, libre });
   }
   function fermer() {
@@ -279,8 +286,9 @@ export function lancer({ voie, min, etapes, libre = false }, retour) {
     const s = E.versSuivant();
     const gains = [];
     for (const c of b.chutes) {
-      const d = ENNEMIS[c.e];
-      gains.push(`<li><span class="g-img">${ennemiSvg(c.e, c.f)}</span><div><strong>${esc(d.nom)}, ${FORMES[c.f].toLowerCase()} : à terre</strong><p>${c.f < 3 ? 'La forme suivante t\'attend.' : esc(`« ${d.chute} »`)}</p></div></li>`);
+      const d = ENNEMIS[c.e], r = c.releve && ENNEMIS[c.releve[0]];
+      const apres = !d.chef && r ? (r.chef ? `Il s'enfuit et t'envoie ${r.nom}, ${minus(r.titre)}.` : 'Il reviendra plus fort.') : c.e === 'chene' && c.f < 3 ? 'La forme suivante t\'attend.' : `« ${d.chute} »`;
+      gains.push(`<li><span class="g-img">${ennemiSvg(c.e, c.f)}</span><div><strong>${esc(d.nom)}, ${nomForme(c.e, c.f).toLowerCase()} : à terre</strong><p>${esc(apres)}</p></div></li>`);
       if (c.tenue) gains.push(`<li><span class="g-img">${vignette(figure('victoire'), { tenue: c.tenue, ceinture: CEINTURES[E.ceinture()].c })}</span><div><strong>Nouvelle tenue : ${esc(TENUES[c.tenue].nom)}</strong><p>À enfiler dans « Progrès ».</p></div></li>`);
       if (c.cycle) gains.push(`<li><span class="g-img">${maitreSvg()}</span><div><strong>Cycle ${c.cycle}</strong><p>Le Grand Chêne a plié. Les adversaires reviennent, plus coriaces. Ta souplesse aussi.</p></div></li>`);
     }
@@ -317,7 +325,7 @@ export function lancer({ voie, min, etapes, libre = false }, retour) {
   document.addEventListener('keydown', touche);
   if (libre) el.boss.hidden = true; else majBoss();
   garderAllume(); jouerMusique(); son.gong();
-  debutEtape(libre ? '' : 'C\'est parti. ');
+  debutEtape(libre ? null : D.FIXES.parti);
   dessin();
   requestAnimationFrame((n) => { dernier = n; boucle(n); });
 }

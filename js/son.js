@@ -1,5 +1,6 @@
-// Sons synthétisés (aucun fichier audio) et voix du téléphone.
+// Bruitages et musique synthétisés, voix du maître enregistrée (voir doublage.js).
 import { S } from './etat.js';
+import { LISTE } from './voix-liste.js';
 
 let ctx = null, sortie = null, musique = null, voixPrete = false;
 
@@ -72,8 +73,9 @@ function choisirVoix() {
 }
 if (window.speechSynthesis) { choisirVoix(); window.speechSynthesis.addEventListener?.('voiceschanged', choisirVoix); }
 
-export function dire(texte, coupe = true) {
-  if (!S.reglages.voix || !window.speechSynthesis) return;
+/** Voix du téléphone : secours si un enregistrement manque. */
+function synthese(texte, coupe) {
+  if (!window.speechSynthesis) return;
   try {
     if (coupe) window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(texte);
@@ -81,4 +83,56 @@ export function dire(texte, coupe = true) {
     setTimeout(() => window.speechSynthesis.speak(u), coupe ? 60 : 0);
   } catch (e) { /* pas de voix */ }
 }
-export function taire() { try { window.speechSynthesis?.cancel(); } catch (e) { /* rien */ } }
+
+const adresse = (cle) => `./voix/${cle}.mp3?${LISTE[cle]}`;
+const pretes = new Map(); // dernières répliques décodées
+function charger({ cle }) {
+  if (!ctx || !LISTE[cle]) return Promise.reject(new Error(cle));
+  if (!pretes.has(cle)) {
+    const p = fetch(adresse(cle)).then((x) => { if (!x.ok) throw new Error(cle); return x.arrayBuffer(); }).then((b) => ctx.decodeAudioData(b));
+    p.catch(() => pretes.delete(cle));
+    pretes.set(cle, p);
+    if (pretes.size > 14) pretes.delete(pretes.keys().next().value);
+  }
+  return pretes.get(cle);
+}
+/** Charge des répliques à l'avance, pour qu'elles partent sans attendre. */
+export function preparer(...repliques) { if (S.reglages.voix) repliques.forEach((x) => charger(x).catch(() => {})); }
+
+let tour = 0, finVoix = 0, sources = [];
+/** Dit une ou plusieurs répliques à la suite. coupe = false : après celle qui est en cours. */
+export async function dire(repliques, coupe = true) {
+  if (!S.reglages.voix) return;
+  const l = [].concat(repliques);
+  if (coupe) taire();
+  const moi = tour;
+  let sons = null;
+  try { sons = await Promise.all(l.map(charger)); } catch (e) { /* enregistrement absent */ }
+  if (moi !== tour) return; // une autre réplique a pris la parole
+  if (!sons) { synthese(l.map((x) => x.texte).join(' '), coupe); return; }
+  let t = Math.max(ctx.currentTime + 0.03, finVoix);
+  for (const b of sons) {
+    const s = ctx.createBufferSource(), g = ctx.createGain();
+    s.buffer = b; g.gain.value = 1; s.connect(g); g.connect(ctx.destination); s.start(t);
+    s.onended = () => { sources = sources.filter((x) => x !== s); };
+    sources.push(s); t += b.duration + 0.18;
+  }
+  finVoix = t;
+}
+export function taire() {
+  tour++; finVoix = 0;
+  sources.forEach((s) => { try { s.stop(); } catch (e) { /* déjà finie */ } }); sources = [];
+  try { window.speechSynthesis?.cancel(); } catch (e) { /* rien */ }
+}
+
+/** Range toutes les voix sur le téléphone, tranquillement, pour les séances sans réseau. */
+export async function garderVoix() {
+  if (!S.reglages.voix || !window.caches) return;
+  try {
+    const c = await caches.open('voix-roseau'), voulues = Object.keys(LISTE).map((k) => new URL(adresse(k), location.href).href);
+    const la = new Set((await c.keys()).map((x) => x.url)), utiles = new Set(voulues);
+    for (const u of la) if (!utiles.has(u)) await c.delete(u);
+    const manque = voulues.filter((u) => !la.has(u));
+    while (manque.length) await Promise.all(manque.splice(0, 6).map(async (u) => { const x = await fetch(u); if (x.ok) await c.put(u, x); }));
+  } catch (e) { /* hors ligne ou stockage plein : on réessaiera à la prochaine ouverture */ }
+}
