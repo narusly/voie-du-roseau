@@ -232,7 +232,10 @@ with sync_playwright() as p:
         verifier("import de la sauvegarde", page.evaluate("JSON.parse(localStorage['voie-du-roseau']).xp") == avant["xp"])
         # Hors ligne
         page.evaluate("navigator.serviceWorker.ready"); page.wait_for_timeout(600)
-        page.wait_for_function("caches.open('voix-roseau').then((c) => c.keys()).then((l) => l.length > 150)", timeout=20000)
+        for _ in range(100):  # wait_for_function n'attend pas la réponse d'une promesse
+            if page.evaluate("Promise.all([caches.open('voix-roseau').then((c) => c.keys()), import('/js/voix-liste.js')]).then(([l, m]) => l.length >= Object.keys(m.LISTE).length)"): break
+            page.wait_for_timeout(200)
+        else: verifier("toutes les voix sont rangées", False)
         c.set_offline(True); page.goto(URL); page.wait_for_selector(".arene")
         page.click(".a-cta .grand"); page.wait_for_timeout(500)
         page.wait_for_timeout(900)
